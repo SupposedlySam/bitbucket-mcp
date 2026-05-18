@@ -18,7 +18,7 @@ import {
   BITBUCKET_DEFAULT_PAGELEN,
   BITBUCKET_MAX_PAGELEN,
 } from "./pagination.js";
-import { buildAuthorQuery } from "./authorQuery.js";
+import { buildPullRequestQuery } from "./authorQuery.js";
 
 // =========== LOGGER SETUP ==========
 // File-based logging with sensible defaults and ability to disable
@@ -2458,11 +2458,13 @@ class BitbucketServer {
       });
 
       const params: Record<string, any> = {};
-      if (state) {
+      const hasAuthor = !!(author && author.trim().length > 0);
+      if (hasAuthor) {
+        // When `q` is set, Bitbucket ignores the top-level `state` query
+        // param — fold state into the BBQL clause too so both filters apply.
+        params.q = buildPullRequestQuery(author!.trim(), state);
+      } else if (state) {
         params.state = state;
-      }
-      if (author && author.trim().length > 0) {
-        params.q = buildAuthorQuery(author.trim());
       }
 
       const result = await this.paginator.fetchValues<BitbucketPullRequest>(
