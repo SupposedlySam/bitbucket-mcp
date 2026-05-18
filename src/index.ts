@@ -18,6 +18,7 @@ import {
   BITBUCKET_DEFAULT_PAGELEN,
   BITBUCKET_MAX_PAGELEN,
 } from "./pagination.js";
+import { buildAuthorQuery } from "./authorQuery.js";
 
 // =========== LOGGER SETUP ==========
 // File-based logging with sensible defaults and ability to disable
@@ -621,7 +622,8 @@ class BitbucketServer {
         },
         {
           name: "getPullRequests",
-          description: "Get pull requests for a repository",
+          description:
+            "Get pull requests for a repository. Supports an optional `author` filter that accepts either a Bitbucket account UUID (with or without curly braces, e.g. `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`) or a nickname/username slug (e.g. `some-user`). The shape of the value is auto-detected; a UUID is matched against `author.uuid` and anything else against `author.nickname` via Bitbucket's BBQL `q` parameter. This is server-side, so callers avoid fetching every PR and filtering client-side.",
           inputSchema: {
             type: "object",
             properties: {
@@ -634,6 +636,11 @@ class BitbucketServer {
                 type: "string",
                 enum: ["OPEN", "MERGED", "DECLINED", "SUPERSEDED"],
                 description: "Pull request state",
+              },
+              author: {
+                type: "string",
+                description:
+                  "Optional author filter. Pass a Bitbucket account UUID (with or without curly braces, e.g. `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`) to match `author.uuid`, or a nickname/username slug (e.g. `some-user`) to match `author.nickname`. Server-side filter via BBQL `q`; avoids fetching every PR and filtering client-side.",
               },
               ...PAGINATION_BASE_SCHEMA,
               all: PAGINATION_ALL_SCHEMA,
@@ -1923,7 +1930,8 @@ class BitbucketServer {
               args.pagelen as number,
               args.page as number,
               args.all as boolean,
-              args.limit as number
+              args.limit as number,
+              args.author as string | undefined
             );
           case "createPullRequest":
             return await this.createPullRequest(
@@ -2435,7 +2443,8 @@ class BitbucketServer {
     pagelen?: number,
     page?: number,
     all?: boolean,
-    legacyLimit?: number
+    legacyLimit?: number,
+    author?: string
   ) {
     try {
       logger.info("Getting Bitbucket pull requests", {
@@ -2445,11 +2454,15 @@ class BitbucketServer {
         pagelen: pagelen ?? legacyLimit,
         page,
         all,
+        author,
       });
 
       const params: Record<string, any> = {};
       if (state) {
         params.state = state;
+      }
+      if (author && author.trim().length > 0) {
+        params.q = buildAuthorQuery(author.trim());
       }
 
       const result = await this.paginator.fetchValues<BitbucketPullRequest>(

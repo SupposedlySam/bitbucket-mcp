@@ -243,6 +243,7 @@ Gets pull requests for a repository.
 - `workspace`: Bitbucket workspace name
 - `repo_slug`: Repository slug
 - `state` (optional): Pull request state (`OPEN`, `MERGED`, `DECLINED`, `SUPERSEDED`)
+- `author` (optional): Filter by author. Accepts either a Bitbucket account UUID (bare or wrapped in braces, e.g. `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`) or a nickname/username slug (e.g. `some-user`). The shape is auto-detected and translated into a BBQL `q` filter (`author.uuid` or `author.nickname`). Equivalent to `q=author.uuid="{...}"` or `q=author.nickname="..."`; combined with `state` server-side so callers do not need to fetch all PRs and filter client-side.
 - Pagination controls described in [Pagination](#pagination)
 
 #### `createPullRequest`
