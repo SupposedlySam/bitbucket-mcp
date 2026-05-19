@@ -483,6 +483,66 @@ interface BitbucketPipelineCommand {
   command: string;
 }
 
+// =========== ERROR FORMATTING ==========
+/**
+ * Extracts a human-readable message from a Bitbucket Cloud error body.
+ * Bitbucket Cloud typically returns `{ "error": { "message": "..." } }`,
+ * but some endpoints return `{ "message": "..." }`, a bare string, or
+ * other shapes. This walks the common cases and returns undefined when
+ * nothing useful is present.
+ */
+function extractBitbucketErrorMessage(data: unknown): string | undefined {
+  if (data === undefined || data === null) return undefined;
+  if (typeof data === "string") {
+    const trimmed = data.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  if (typeof data !== "object") return undefined;
+  const obj = data as Record<string, unknown>;
+  const errField = obj.error;
+  if (errField && typeof errField === "object") {
+    const errObj = errField as Record<string, unknown>;
+    if (typeof errObj.message === "string" && errObj.message.trim().length > 0) {
+      return errObj.message.trim();
+    }
+  } else if (typeof errField === "string" && errField.trim().length > 0) {
+    return errField.trim();
+  }
+  if (typeof obj.message === "string" && obj.message.trim().length > 0) {
+    return obj.message.trim();
+  }
+  return undefined;
+}
+
+/**
+ * Builds a readable McpError message that surfaces the Bitbucket Cloud
+ * response body (when present) instead of the generic axios message
+ * ("Request failed with status code 409"). Format:
+ *   "<prefix>: <Bitbucket message> (HTTP <code>)"
+ * Falls back to `error.message` for non-axios errors so existing prefixes
+ * stay greppable in logs and call sites.
+ */
+function formatAxiosError(error: unknown, prefix: string): string {
+  if (axios.isAxiosError(error)) {
+    const status = error.response?.status;
+    const bodyMessage = extractBitbucketErrorMessage(error.response?.data);
+    if (bodyMessage && status !== undefined) {
+      return `${prefix}: ${bodyMessage} (HTTP ${status})`;
+    }
+    if (bodyMessage) {
+      return `${prefix}: ${bodyMessage}`;
+    }
+    if (status !== undefined) {
+      return `${prefix}: ${error.message} (HTTP ${status})`;
+    }
+    return `${prefix}: ${error.message}`;
+  }
+  if (error instanceof Error) {
+    return `${prefix}: ${error.message}`;
+  }
+  return `${prefix}: ${String(error)}`;
+}
+
 // =========== MCP SERVER ===========
 class BitbucketServer {
   private readonly server: Server;
@@ -2300,9 +2360,7 @@ class BitbucketServer {
         if (axios.isAxiosError(error)) {
           throw new McpError(
             ErrorCode.InternalError,
-            `Bitbucket API error: ${
-              error.response?.data.message ?? error.message
-            }`
+            formatAxiosError(error, "Bitbucket API error")
           );
         }
         throw error;
@@ -2765,9 +2823,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to approve pull request: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to approve pull request")
       );
     }
   }
@@ -2805,9 +2861,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to unapprove pull request: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to unapprove pull request")
       );
     }
   }
@@ -3231,9 +3285,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to add pull request comment: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to add pull request comment")
       );
     }
   }
@@ -4398,9 +4450,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to update pull request comment: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to update pull request comment")
       );
     }
   }
@@ -4436,9 +4486,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to delete pull request comment: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to delete pull request comment")
       );
     }
   }
@@ -4526,9 +4574,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to update comment resolved state: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to update comment resolved state")
       );
     }
   }
@@ -4708,9 +4754,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to create pull request task: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to create pull request task")
       );
     }
   }
@@ -4790,9 +4834,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to update pull request task: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to update pull request task")
       );
     }
   }
@@ -4826,9 +4868,7 @@ class BitbucketServer {
       });
       throw new McpError(
         ErrorCode.InternalError,
-        `Failed to delete pull request task: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+        formatAxiosError(error, "Failed to delete pull request task")
       );
     }
   }
